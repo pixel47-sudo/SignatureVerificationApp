@@ -13,6 +13,8 @@
       --muted: #94a3b8;
       --accent: #3b82f6;
       --accent-hover: #2563eb;
+      --secondary: #475569;
+      --secondary-hover: #334155;
       --success: #10b981;
       --success-bg: rgba(16, 185, 129, 0.14);
       --danger: #ef4444;
@@ -117,11 +119,24 @@
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
       position: relative;
+      display: block;
     }
 
     .upload-card.loaded {
       border-style: solid;
       border-color: var(--accent);
+    }
+
+    .upload-card.ref-match {
+      border-style: solid;
+      border-color: var(--success);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .upload-card.ref-odd {
+      border-style: solid;
+      border-color: var(--danger);
+      background: rgba(239, 68, 68, 0.08);
     }
 
     .upload-card.query-card {
@@ -176,8 +191,32 @@
       color: var(--muted);
     }
 
+    .ref-tag {
+      display: none;
+      margin-top: 8px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .ref-tag.match {
+      display: inline-block;
+      background: var(--success-bg);
+      color: #6ee7b7;
+      border: 1px solid var(--success);
+    }
+
+    .ref-tag.odd {
+      display: inline-block;
+      background: var(--danger-bg);
+      color: #fca5a5;
+      border: 1px solid var(--danger);
+    }
+
     .controls {
-      margin-top: 16px;
+      margin-top: 12px;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -196,6 +235,14 @@
       transition: background 0.2s, opacity 0.2s;
     }
 
+    button.secondary {
+      background: var(--secondary);
+    }
+
+    button.secondary:hover:not(:disabled) {
+      background: var(--secondary-hover);
+    }
+
     button:hover:not(:disabled) {
       background: var(--accent-hover);
     }
@@ -206,11 +253,11 @@
     }
 
     .result-card {
-      margin-top: 18px;
+      margin-top: 12px;
       background: var(--card);
       border: 1px solid var(--card-border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 14px 16px;
       display: none;
     }
 
@@ -224,14 +271,19 @@
       background: var(--danger-bg);
     }
 
+    .result-card.info {
+      border-color: var(--warn);
+      background: rgba(245, 158, 11, 0.12);
+    }
+
     .verdict {
-      font-size: 1.2rem;
+      font-size: 1.15rem;
       font-weight: 700;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
 
     .metrics {
-      font-size: 0.88rem;
+      font-size: 0.85rem;
       color: var(--text);
       display: grid;
       gap: 4px;
@@ -264,6 +316,7 @@
           <img class="preview-img" id="img0" alt="Reference 1" />
           <canvas class="preview-canvas" id="can0" width="128" height="128"></canvas>
         </div>
+        <span class="ref-tag" id="tag0"></span>
       </label>
 
       <label class="upload-card" id="card1">
@@ -274,6 +327,7 @@
           <img class="preview-img" id="img1" alt="Reference 2" />
           <canvas class="preview-canvas" id="can1" width="128" height="128"></canvas>
         </div>
+        <span class="ref-tag" id="tag1"></span>
       </label>
 
       <label class="upload-card" id="card2">
@@ -284,11 +338,21 @@
           <img class="preview-img" id="img2" alt="Reference 3" />
           <canvas class="preview-canvas" id="can2" width="128" height="128"></canvas>
         </div>
+        <span class="ref-tag" id="tag2"></span>
       </label>
     </div>
 
-    <div class="section-title">Step 2: Upload Signature to Verify</div>
-    <label class="upload-card query-card" id="card3" style="display:block;">
+    <div class="controls">
+      <button id="oddBtn" class="secondary" disabled>Check Odd One Out (3 References)</button>
+    </div>
+
+    <div class="result-card" id="oddResultCard">
+      <div class="verdict" id="oddVerdictText"></div>
+      <div class="metrics" id="oddMetricsText"></div>
+    </div>
+
+    <div class="section-title">Step 2: Upload 4th Signature to Verify</div>
+    <label class="upload-card query-card" id="card3">
       <span class="slot-label">4th Signature (Questioned)</span>
       <input type="file" accept="image/*" data-slot="3" />
       <div class="preview-row">
@@ -299,7 +363,7 @@
     </label>
 
     <div class="controls">
-      <button id="verifyBtn" disabled>Verify Signature</button>
+      <button id="verifyBtn" disabled>Verify 4th Signature</button>
     </div>
 
     <div class="result-card" id="resultCard">
@@ -318,6 +382,10 @@
 
     const statusText = document.getElementById("statusText");
     const modelBadge = document.getElementById("modelBadge");
+    const oddBtn = document.getElementById("oddBtn");
+    const oddResultCard = document.getElementById("oddResultCard");
+    const oddVerdictText = document.getElementById("oddVerdictText");
+    const oddMetricsText = document.getElementById("oddMetricsText");
     const verifyBtn = document.getElementById("verifyBtn");
     const resultCard = document.getElementById("resultCard");
     const verdictText = document.getElementById("verdictText");
@@ -346,7 +414,7 @@
         statusText.textContent = `Model ready (Threshold: ${threshold.toFixed(3)})`;
         modelBadge.textContent = "Ready";
         modelBadge.classList.add("ready");
-        updateVerifyButton();
+        updateButtons();
       } catch (err) {
         console.error(err);
         statusText.textContent = "Failed to load model: " + err.message;
@@ -355,12 +423,26 @@
       }
     }
 
-    function updateVerifyButton() {
-      const allLoaded = preprocessedSlots.every((s) => s !== null);
+    function clearRefBadges() {
+      for (let i = 0; i < 3; i++) {
+        const card = document.getElementById(`card${i}`);
+        const tag = document.getElementById(`tag${i}`);
+        card.classList.remove("ref-match", "ref-odd");
+        tag.className = "ref-tag";
+        tag.textContent = "";
+      }
+      oddResultCard.style.display = "none";
+    }
+
+    function updateButtons() {
+      const refsLoaded = preprocessedSlots[0] !== null &&
+                         preprocessedSlots[1] !== null &&
+                         preprocessedSlots[2] !== null;
+      const allLoaded = refsLoaded && preprocessedSlots[3] !== null;
+      oddBtn.disabled = !(tfliteModel && refsLoaded);
       verifyBtn.disabled = !(tfliteModel && allLoaded);
     }
 
-    // Separable 2D morphological dilation (local maximum over k x k window)
     function dilateGray(src, w, h, k) {
       const half = Math.floor(k / 2);
       const tmp = new Float32Array(w * h);
@@ -395,7 +477,6 @@
       return dst;
     }
 
-    // Separable 2D Gaussian blur
     function gaussianBlur(src, w, h, sigma) {
       const radius = Math.max(1, Math.ceil(sigma * 3));
       const kernel = new Float32Array(2 * radius + 1);
@@ -435,9 +516,6 @@
       return dst;
     }
 
-    // Matches preprocess_signature() in DL_final.ipynb:
-    // grayscale -> downscale max>384 -> paper estimation -> ink extraction ->
-    // crop >0.25 -> pad square 1.1x -> resize 128x128 -> normalize & scale 0..255
     function preprocessSignature(imgEl, previewCanvas) {
       let w = imgEl.naturalWidth;
       let h = imgEl.naturalHeight;
@@ -502,7 +580,6 @@
         }
       }
 
-      // Bilinear resize to 128x128
       const resized = new Float32Array(IMG_SIZE * IMG_SIZE);
       let maxVal = 0;
       const scale = side / IMG_SIZE;
@@ -530,7 +607,6 @@
       const normDenom = Math.max(maxVal, 0.05);
       const modelInput = new Float32Array(IMG_SIZE * IMG_SIZE);
 
-      // Draw cleaned preview (inverted so ink is dark on white paper)
       const pctx = previewCanvas.getContext("2d");
       const pImg = pctx.createImageData(IMG_SIZE, IMG_SIZE);
       for (let i = 0; i < IMG_SIZE * IMG_SIZE; i++) {
@@ -565,8 +641,11 @@
             imgEl.style.display = "block";
             phEl.style.display = "none";
             cardEl.classList.add("loaded");
+            if (slot < 3) {
+              clearRefBadges();
+            }
             resultCard.style.display = "none";
-            updateVerifyButton();
+            updateButtons();
           };
           imgEl.src = ev.target.result;
         };
@@ -590,6 +669,72 @@
       }
       return Math.sqrt(sum);
     }
+
+    // Bonus feature from DL_final_champion_edited.ipynb (Section 8: find_wrong)
+    oddBtn.addEventListener("click", () => {
+      if (!tfliteModel || preprocessedSlots[0] === null || preprocessedSlots[1] === null || preprocessedSlots[2] === null) {
+        return;
+      }
+
+      oddBtn.disabled = true;
+      oddBtn.textContent = "Checking 3 References...";
+
+      setTimeout(() => {
+        try {
+          const e = [
+            getEmbedding(preprocessedSlots[0]),
+            getEmbedding(preprocessedSlots[1]),
+            getEmbedding(preprocessedSlots[2]),
+          ];
+
+          const d12 = euclideanDistance(e[0], e[1]);
+          const d13 = euclideanDistance(e[0], e[2]);
+          const d23 = euclideanDistance(e[1], e[2]);
+
+          // Total distance of each signature to the other two
+          const totals = [d12 + d13, d12 + d23, d13 + d23];
+          let oddIdx = 0;
+          if (totals[1] > totals[oddIdx]) oddIdx = 1;
+          if (totals[2] > totals[oddIdx]) oddIdx = 2;
+
+          for (let i = 0; i < 3; i++) {
+            const card = document.getElementById(`card${i}`);
+            const tag = document.getElementById(`tag${i}`);
+            card.classList.remove("ref-match", "ref-odd");
+            if (i === oddIdx) {
+              card.classList.add("ref-odd");
+              tag.className = "ref-tag odd";
+              tag.textContent = "ODD ONE OUT";
+            } else {
+              card.classList.add("ref-match");
+              tag.className = "ref-tag match";
+              tag.textContent = "CORRECT (MATCH)";
+            }
+          }
+
+          const allSimilar = d12 < threshold && d13 < threshold && d23 < threshold;
+          oddResultCard.className = "result-card " + (allSimilar ? "genuine" : "info");
+          oddResultCard.style.display = "block";
+          oddVerdictText.textContent = allSimilar
+            ? `All 3 look similar (Farthest: Reference ${oddIdx + 1})`
+            : `Odd One Out: Reference ${oddIdx + 1}`;
+
+          oddMetricsText.innerHTML = `
+            <div><span class="muted">Pairwise Distances:</span> Ref 1-2: ${d12.toFixed(4)} | Ref 1-3: ${d13.toFixed(4)} | Ref 2-3: ${d23.toFixed(4)}</div>
+            <div><span class="muted">Total Distance per Ref:</span> Ref 1: ${totals[0].toFixed(4)} | Ref 2: ${totals[1].toFixed(4)} | Ref 3: ${totals[2].toFixed(4)}</div>
+          `;
+        } catch (err) {
+          console.error(err);
+          oddResultCard.className = "result-card forged";
+          oddResultCard.style.display = "block";
+          oddVerdictText.textContent = "Check Error";
+          oddMetricsText.textContent = err.message;
+        } finally {
+          oddBtn.textContent = "Check Odd One Out (3 References)";
+          updateButtons();
+        }
+      }, 30);
+    });
 
     verifyBtn.addEventListener("click", () => {
       if (!tfliteModel || preprocessedSlots.some((s) => s === null)) return;
@@ -628,8 +773,8 @@
           verdictText.textContent = "Verification Error";
           metricsText.textContent = err.message;
         } finally {
-          verifyBtn.textContent = "Verify Signature";
-          updateVerifyButton();
+          verifyBtn.textContent = "Verify 4th Signature";
+          updateButtons();
         }
       }, 30);
     });
