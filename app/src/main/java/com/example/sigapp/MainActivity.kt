@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,16 +35,48 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this)
         setContentView(webView)
 
-        @Suppress("DEPRECATION")
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = true
-            allowFileAccessFromFileURLs = true
-            allowUniversalAccessFromFileURLs = true
         }
 
-        webView.webViewClient = WebViewClient()
+        // Serve local assets over https://appassets.androidplatform.net/assets/
+        // so fetch() and WebAssembly.instantiateStreaming() work 100% offline.
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val url = request?.url ?: return null
+                if (url.host == "appassets.androidplatform.net" &&
+                    url.path?.startsWith("/assets/") == true
+                ) {
+                    val assetPath = url.path!!.removePrefix("/assets/")
+                    return try {
+                        val stream = assets.open(assetPath)
+                        val mimeType = when {
+                            assetPath.endsWith(".html") -> "text/html"
+                            assetPath.endsWith(".js") -> "application/javascript"
+                            assetPath.endsWith(".wasm") -> "application/wasm"
+                            assetPath.endsWith(".tflite") -> "application/octet-stream"
+                            assetPath.endsWith(".txt") -> "text/plain"
+                            else -> "application/octet-stream"
+                        }
+                        val encoding = if (mimeType.startsWith("text/") || mimeType == "application/javascript") {
+                            "UTF-8"
+                        } else {
+                            null
+                        }
+                        WebResourceResponse(mimeType, encoding, stream)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+        }
+
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -56,7 +90,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        webView.loadUrl("file:///android_asset/index.html")
+        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
     }
 
     @Deprecated("Deprecated in Java")
