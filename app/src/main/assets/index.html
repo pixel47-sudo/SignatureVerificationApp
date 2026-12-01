@@ -89,6 +89,27 @@
       color: #fca5a5;
     }
 
+    .status-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .reset-btn {
+      width: auto;
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--secondary);
+      color: var(--text);
+    }
+
+    .reset-btn:hover:not(:disabled) {
+      background: var(--danger);
+    }
+
     .section-title {
       font-size: 0.85rem;
       font-weight: 600;
@@ -303,7 +324,10 @@
 
     <div class="status-bar">
       <span id="statusText">Loading offline TFLite model...</span>
-      <span id="modelBadge" class="badge">Loading</span>
+      <div class="status-actions">
+        <span id="modelBadge" class="badge">Loading</span>
+        <button id="resetBtn" type="button" class="reset-btn">Reset</button>
+      </div>
     </div>
 
     <div class="section-title">Step 1: Upload 3 Reference Signatures</div>
@@ -382,6 +406,7 @@
 
     const statusText = document.getElementById("statusText");
     const modelBadge = document.getElementById("modelBadge");
+    const resetBtn = document.getElementById("resetBtn");
     const oddBtn = document.getElementById("oddBtn");
     const oddResultCard = document.getElementById("oddResultCard");
     const oddVerdictText = document.getElementById("oddVerdictText");
@@ -810,6 +835,27 @@
           updateButtons();
         }
       }, 30);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      for (let i = 0; i < 4; i++) {
+        preprocessedSlots[i] = null;
+        const card = document.getElementById(`card${i}`);
+        const img = document.getElementById(`img${i}`);
+        const can = document.getElementById(`can${i}`);
+        const ph = document.getElementById(`ph${i}`);
+        const input = card.querySelector('input[type="file"]');
+
+        if (input) input.value = "";
+        img.removeAttribute("src");
+        img.style.display = "none";
+        can.style.display = "none";
+        ph.style.display = "inline";
+        card.classList.remove("loaded", "ref-match", "ref-odd");
+      }
+      clearRefBadges();
+      resultCard.style.display = "none";
+      updateButtons();
     });
 
     initApp();
